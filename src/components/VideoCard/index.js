@@ -1,110 +1,147 @@
-import React, { Component } from 'react';
-import { DragSource } from 'react-dnd';
-import DNDType from '@/constants/DNDType';
-import ElementType from '@/constants/ElementType';
-import { Element, VideoInfo } from '@/models/Element';
-// import WebApi from '@/axios/api';
-// import Scene from '@/models/Scene';
-import './videocard.css';
-import { Player, ControlBar } from 'video-react';
-import _ from 'lodash';
+import React, { useRef, useEffect, useState } from "react";
+import { useDrag } from "react-dnd";
+import DNDType from "@/constants/DNDType";
+import ElementType from "@/constants/ElementType";
+import { Element, VideoInfo } from "@/models/Element";
+import { Player, ControlBar } from "video-react";
+import _ from "lodash";
+import "./videocard.css";
 
+const VideoCard = ({
+  info,
+  cleanInterationLayer,
+  displayResourceTargetArea,
+  addElement,
+  updateScene,
+}) => {
+  const videoPlayerRef = useRef(null);
+  const [videoElement, setVideoElement] = useState(null);
+  const [position, setPosition] = useState({ x: 240, y: 100 });
 
-//drag end pos
-let x = 240;
-let y = 100;
+  // 初始化视频元素引用
+  useEffect(() => {
+    if (
+      videoPlayerRef.current &&
+      videoPlayerRef.current.video &&
+      videoPlayerRef.current.video.video
+    ) {
+      const video = videoPlayerRef.current.video.video;
+      setVideoElement(video);
 
-const videoSource = {
+      // 复制原始 info 对象，避免直接修改 props
+      const updatedInfo = { ...info, videoElement: video };
+      // 这里可以根据需要处理更新后的 info
+    }
+  }, [info]);
 
-	beginDrag(props) {
-        props.cleanInterationLayer(true);
-        props.displayResourceTargetArea(true);
-        //console.log("beginDrag",props.info)
-          //本地内存中的url,解决视频渲染MediaElementVideoSource outputs zeroes due to CORS access restrictions问题
-        //   WebApi.GetGIFAsset(props.info.id).then((fileURL) => {
-        //     //console.log("newSrc",fileURL)
-        //     props.info.src = fileURL;
-        // })
-        return props.info;
+  // 使用 useDrag hook 替代 DragSource HOC
+  const [{ isDragging }, drag] = useDrag(() => ({
+    type: DNDType.DND_VIDEO,
+    item: () => {
+      // 开始拖拽时的处理
+      cleanInterationLayer(true);
+      displayResourceTargetArea(true);
+      return info;
     },
+    end: (item, monitor) => {
+      // 结束拖拽时的处理
+      displayResourceTargetArea(false);
+      const dropResult = monitor.getDropResult();
 
-	endDrag(props, monitor) {
-        props.displayResourceTargetArea(false);
-		const item = monitor.getItem();
-        const dropResult = monitor.getDropResult();
-
-
-		if (dropResult) {
-            if (dropResult.target === "canvas") {
-                //add element to scene
-                const newScene = _.cloneDeep( dropResult.currentScene);
-                let videoElement = props.info.videoElement;
-                if(!videoElement) return;
-                //console.log("videoElement.duration...",videoElement.duration)
-                 ////获取鼠标结束拖拽的位置，基于canvas基点计算位置
-                 let e = window.event;       //Firefox下是没有event这个对象的！！
-                 let canvas=document.getElementsByTagName("canvas")[0];
-                 let pos = canvas.getBoundingClientRect();//获取canvas基于父页面的位差
-                 let scale = pos.height/450;
-                 if((Number(e.clientX)-Number(pos.left))>0){
-                 x = Number(e.clientX)-Number(pos.left)-videoElement.clientWidth/2; //根据鼠标位置计算画布上元素位置,强制类型转换
-                 y = Number(e.clientY)-Number(pos.top)-videoElement.clientHeight/2;
-                 }
-                const newVideo = new VideoInfo(item.id, item.name, item.src, videoElement.duration, x/scale, y/scale, videoElement.clientWidth, videoElement.clientHeight, 0);
-                const newElement = new Element(ElementType.VIDEO, newVideo);
-                //解析视频时长
-                newElement.duration(videoElement.duration)
-                newScene.addElement(newElement);
-                //add videoResource to videoList
-                let videoResource = {};
-                videoResource.id = newElement.id();
-                //console.log("newElement.id",newElement.id())
-                videoResource.element = props.info.videoElement
-                newScene.addVideoTag(videoResource);
-                props.addElement(newElement);
-                props.updateScene(dropResult.sceneIndex, newScene);
-            }
-		}
+      if (dropResult && dropResult.target === "canvas" && videoElement) {
+        handleDrop(item, dropResult);
+      }
     },
-}
+    collect: (monitor) => ({
+      isDragging: monitor.isDragging(),
+    }),
+  }));
 
-class VideoCard extends Component {
+  // 处理拖拽放置逻辑
+  const handleDrop = (item, dropResult) => {
+    try {
+      // 获取鼠标位置和画布信息
+      const e = window.event;
+      if (!e) return;
 
+      const canvas = document.getElementsByTagName("canvas")[0];
+      if (!canvas) return;
 
-    constructor(props) {
-        super(props);
-        this.videoPlayer = {};
+      const pos = canvas.getBoundingClientRect();
+      const scale = pos.height / 450;
+
+      // 计算放置位置
+      let x = 240; // 默认位置
+      let y = 100;
+
+      if (Number(e.clientX) - Number(pos.left) > 0) {
+        x = Number(e.clientX) - Number(pos.left) - videoElement.clientWidth / 2;
+        y = Number(e.clientY) - Number(pos.top) - videoElement.clientHeight / 2;
+      }
+
+      setPosition({ x, y });
+
+      // 添加视频元素到场景
+      const newScene = _.cloneDeep(dropResult.currentScene);
+      const newVideo = new VideoInfo(
+        item.id,
+        item.name,
+        item.src,
+        videoElement.duration,
+        x / scale,
+        y / scale,
+        videoElement.clientWidth,
+        videoElement.clientHeight,
+        0
+      );
+
+      const newElement = new Element(ElementType.VIDEO, newVideo);
+      newElement.duration(videoElement.duration);
+      newScene.addElement(newElement);
+
+      // 添加视频资源到视频列表
+      const videoResource = {
+        id: newElement.id(),
+        element: videoElement,
+      };
+      newScene.addVideoTag(videoResource);
+
+      addElement(newElement);
+      updateScene(dropResult.sceneIndex, newScene);
+    } catch (error) {
+      console.error("Error handling video drop:", error);
     }
+  };
 
-    componentDidMount() {
-        //console.log("videoPlayer",this.videoPlayer);
-        this.props.info.videoElement = this.videoPlayer && this.videoPlayer.video && this.videoPlayer.video.video;
-    }
+  return (
+    <div
+      ref={drag}
+      className="videocard"
+      align="center"
+      style={{
+        opacity: isDragging ? 0.5 : 1,
+        cursor: "move",
+      }}
+    >
+      <p
+        style={{
+          textOverflow: "ellipsis",
+          width: "80%",
+          overflow: "hidden",
+        }}
+      >
+        {info.name}
+      </p>
+      <Player
+        ref={videoPlayerRef}
+        preload={"auto"}
+        style={{ maxWidth: "100%" }}
+      >
+        <source src={info.src} />
+        <ControlBar disableCompletely={true} />
+      </Player>
+    </div>
+  );
+};
 
-    render() {
-        const { connectDragSource } = this.props;
-        return connectDragSource(
-            <div className="videocard" align="center">
-                <p style={{
-                    textOverflow:"ellipsis",
-                    width:"80%",
-                    overflow:'hidden'
-                }}>{this.props.info.name}</p>
-                <Player ref={(player) => { this.videoPlayer = player }}
-                preload={'auto'}>
-                    <source src={this.props.info.src} />
-                    <ControlBar disableCompletely={true}></ControlBar>
-                </Player>
-            </div>
-        )
-    }
-}
-
-export default DragSource(
-    DNDType.DND_VIDEO,
-    videoSource,
-	(connect, monitor) => ({
-		connectDragSource: connect.dragSource(),
-		isDragging: monitor.isDragging()
-	}),
-)(VideoCard)
+export default VideoCard;
