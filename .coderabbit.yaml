@@ -1,0 +1,20 @@
+# 基础配置
+language: "zh-CN" # 支持中文审查
+reviews:
+  enabled: true
+  path_filters:
+    - "src/**/*.js"
+    - "src/**/*.ts"
+    - "src/**/*.py"
+
+# 审查重点
+focus:
+  - code_quality
+  - performance
+  - security
+  - best_practices
+
+# 忽略的文件
+ignore:
+  - "**/*.test.js"
+  - "**/vendor/**"
